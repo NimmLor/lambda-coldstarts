@@ -483,8 +483,7 @@ export const App = ({ now }: { now: number }) => {
         </dl>
         <p className="max-w-prose">
           Compiled builds also pass <code>--target=bun-linux-{'<arch>'}</code>,{' '}
-          <code>--no-compile-autoload-dotenv</code> and <code>--no-compile-autoload-bunfig</code>.{' '}
-          <code>--trim</code> and <code>--aot</code> only exist in canary Bun, hence the badge.
+          <code>--no-compile-autoload-dotenv</code> and <code>--no-compile-autoload-bunfig</code>.
         </p>
         <p className="m-0">
           by <a href="https://nimmervoll.work">Lorenz Nimmervoll</a>

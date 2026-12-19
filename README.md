@@ -5,7 +5,7 @@
 # ⚡ lambda-coldstarts
 
 **How fast do Bun, LLRT and Node.js cold-start on AWS Lambda?**<br>
-180 real Lambdas, benchmarked every day.
+170 real Lambdas, benchmarked every day.
 
 [🌐 Live results](https://coldstarts.github.nimmervoll.work) ·
 [🚀 Deploy](#-deploy) ·
@@ -22,14 +22,13 @@
 
 One SST stack. Every function runs the same handler ([`src/report.ts`](src/report.ts)) and gets a
 public Function URL, on **x86_64 and arm64** at **128, 256, 512, 1024 and 1769 MB**:
-18 variants × 2 architectures × 5 sizes = **180 functions**, named like `BunCompileArm64M128`.
+17 variants × 2 architectures × 5 sizes = **170 functions**, named like `BunCompileArm64M128`.
 
 |     | Variant                        | What ships                                                                               |
 | --- | ------------------------------ | ---------------------------------------------------------------------------------------- |
 | 🥟  | `BunRuntime`                   | `bun` executable + bundled `index.js`, started by a shell `bootstrap`                    |
 | 🥟  | `BunCompile`                   | `bun build --compile --minify --bytecode` executable as `bootstrap`                      |
-| 🥟  | `BunCompileCanary`             | the same, built by Bun canary: the baseline for `--trim` and `--aot`                     |
-| 🥟  | `BunCompileTrim`               | `BunCompileCanary` + `--trim`, which drops the parts of Bun the code doesn't use         |
+| 🥟  | `BunCompileTrim`               | `BunCompile` + `--trim`, which drops the parts of Bun the code doesn't use               |
 | 🥟  | `BunCompileAot`                | `--compile --aot`, behind a `bootstrap` that preloads the [AOT shim](#-the-aot-shim)     |
 | 🥟  | `BunCompileAotTrim`            | `--aot --trim`                                                                           |
 | 🪶  | `Llrt`                         | [LLRT](https://github.com/awslabs/llrt)'s no-sdk Lambda build + bundled `index.mjs`      |
@@ -56,15 +55,16 @@ through Lambda's managed runtime. The `Cmr` variants run the same way, from a ru
 ```sh
 bun install
 cp .env.example .env         # add AWS_PROFILE or access keys
-bun run deploy --stage dev   # builds both architectures in Docker, deploys all 180 functions
+bun run deploy --stage dev   # builds both architectures in Docker, deploys all 170 functions
 bun run remove --stage dev   # tears it down again (production is retained)
 ```
 
 - 🔁 `bun run just-deploy` deploys the bundles already in `dist/` without building them again.
 - 🎯 `bun run build --arch arm64 BunCompileAot` builds only the variants you name, into `dist/<arch>/<Variant>`.
-- 🐳 Builds run in Amazon Linux 2023 containers, Lambda's own OS, with Bun 1.4.5 and the latest
-  canary ([`infra/build-image.sh`](infra/build-image.sh)). The image is cached until that script
-  changes; `bun run build:clean` deletes it, so the next build picks up a newer canary.
+- 🐳 Builds run in Amazon Linux 2023 containers, Lambda's own OS, with Bun 1.5.0, which
+  [`infra/build-image.sh`](infra/build-image.sh) pins: one Bun builds every Bun variant, and
+  `BunRuntime` ships it. The image is cached until that script changes; `bun run build:clean`
+  deletes it.
 - 🦾 The architecture your host doesn't have builds under QEMU. On Docker Engine (Linux, WSL), register
   it once per boot: `docker run --privileged --rm tonistiigi/binfmt --install arm64`
 - ⚠️ A plain `bunx sst deploy` builds on the host, for its architecture only, and replaces the
@@ -75,48 +75,24 @@ bun run remove --stage dev   # tears it down again (production is retained)
 | `LAMBDA_ARCH`   | the host's              | `x86_64`, `arm64` or `x86_64,arm64`                            |
 | `LAMBDA_MEMORY` | `128,256,512,1024,1769` | Memory sizes in MB; one function per variant and size          |
 | `VARIANTS`      | all                     | e.g. `BunCompile,Node24`                                       |
-| `BUN_BIN`       | `bun`                   | Bun for `BunRuntime` and `BunCompile`                          |
-| `BUN_AOT_BIN`   | `$BUN_BIN`              | Bun for `BunCompileCanary`, `--trim` and `--aot`               |
+| `BUN_BIN`       | `bun`                   | The Bun that builds every Bun variant, 1.5 or later            |
 | `CC`            | `cc`                    | C compiler for the AOT shim                                    |
 | `BUN_BUNDLES`   | unset                   | Deploy Bun/LLRT from `$BUN_BUNDLES/<arch>/<Variant>`, no build |
 
 ## 🧪 `--aot` and `--trim`
 
-Both landed in [oven-sh/bun#45631](https://github.com/oven-sh/bun/pull/45631), after 1.4.4, so for
-now only [canary builds](https://github.com/oven-sh/bun/releases/tag/canary) have them.
+Both landed in [oven-sh/bun#45631](https://github.com/oven-sh/bun/pull/45631) and shipped in
+Bun 1.5, still marked experimental. Every Bun variant is built by the same release, so `BunCompile`
+is what the `--trim` and `--aot` ones compare against.
 
-- 🙈 Released Bun **silently accepts unknown flags**, so the build checks `bun build --help` and
-  skips a variant with `Skipping <Variant>: …` instead of deploying a mislabelled plain executable.
+- 🙈 A Bun from before 1.5 **silently accepts unknown flags**, so the build checks `bun build --help`
+  and skips a variant with `Skipping <Variant>: …` instead of deploying a mislabelled plain
+  executable.
 - 🐧 `--aot` can't cross-compile: it needs **Linux on the Lambda architecture**. On a Mac, use
   `bun run build` (Docker) or the [Deploy and benchmark](.github/workflows/bench.yml) workflow.
-- 📏 Compare against `BunCompileCanary`, not `BunCompile`: canary executables are ~30% larger on
-  their own.
 - 🔍 `bun run explain [--arch arm64] [report]` lists the handler code `--aot` compiled to slow
-  paths, worst first (reports: `json`, `guards`, `guards-json`, `trim`, `missed-optimizations`,
-  `allocations`).
-
-<details>
-<summary>📦 Installing the canary next to your normal Bun</summary>
-
-The canary's files are replaced on every push to `main`, so there's no version to pin. This
-checks the zip against the digest GitHub reports (use `bun-linux-aarch64` on arm64,
-`bun-darwin-aarch64` on a Mac):
-
-```sh
-mkdir -p ~/.bun-aot && cd ~/.bun-aot
-curl -fsSLO https://github.com/oven-sh/bun/releases/download/canary/bun-linux-x64.zip
-curl -fsSL https://api.github.com/repos/oven-sh/bun/releases/tags/canary |
-  jq -r '.assets[] | select(.name == "bun-linux-x64.zip") | .digest | ltrimstr("sha256:") + "  bun-linux-x64.zip"' |
-  sha256sum -c
-unzip -o bun-linux-x64.zip
-~/.bun-aot/bun-linux-x64/bun --revision   # 1.4.4-canary.1+<commit>
-
-BUN_AOT_BIN=~/.bun-aot/bun-linux-x64/bun bunx sst deploy --stage dev
-```
-
-A 404 or a failed checksum means a push is replacing the files; try again in a few minutes.
-
-</details>
+  paths, worst first (reports: `json`, `guards`, `guards-json`, `trim`, `allocations`, `forms`,
+  `statistics`).
 
 ### 🩹 The AOT shim
 
@@ -384,7 +360,7 @@ bun fmt --check
 bun test
 ```
 
-`bun lint` needs a Bun canary, and the types need `bunx sst install` once.
+`bun lint` needs Bun 1.5, and the types need `bunx sst install` once.
 
 - 🖥️ **Site against a deployed API:**
   `cd web && PERF_API_URL="$(jq -r '.perf.api' ../.sst/outputs.json)" bun run dev`
@@ -393,8 +369,9 @@ bun test
 
 ## 📝 Good to know
 
-- 📦 Compiled Bun executables are ~100 MB against a few KB for Node. Lambda fetches them on every cold
-  start, which shows up in the round trip even when init is fast.
+- 📦 Compiled Bun executables are ~150 MB, 30–85 MB with `--aot` or `--trim`, against a few KB for
+  Node. Lambda fetches them on every cold start, which shows up in the round trip even when init is
+  fast.
 - 🪶 LLRT is pinned in [`infra/llrt.ts`](infra/llrt.ts). `Llrt` and `LlrtBytecode` use the no-sdk
   builds; `LlrtStdSdk` (5.6 MB) and `LlrtFullSdk` (7.2 MB) run the same handler, which imports no
   SDK client, so against `Llrt` (4.6 MB) they show what the embedded SDK costs on its own. LLRT's

@@ -8,17 +8,15 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
-export type BunVariant = 'bun' | 'compile' | 'compile-canary' | 'compile-trim' | 'aot' | 'aot-trim'
+export type BunVariant = 'bun' | 'compile' | 'compile-trim' | 'aot' | 'aot-trim'
 export type LambdaArch = 'x86_64' | 'arm64'
 
 /** Relative to the repository root: SST bundles the config, so paths relative to this file don't survive. */
 export const ENTRY = 'src/bun.ts'
 const AOT_SHIM_SOURCE = 'infra/aot-shim.c'
 
-/** The Bun used for the `bun` and `compile` variants. */
+/** The one Bun that builds every variant, and that the `bun` variant ships. */
 export const bunBin = () => process.env.BUN_BIN || 'bun'
-/** The Bun used for the `canary`, `--trim` and `--aot` variants: a canary build until a release has them. */
-export const bunAotBin = () => process.env.BUN_AOT_BIN || bunBin()
 
 const run = (file: string, args: string[]) => execFileSync(file, args, { stdio: 'inherit' })
 const read = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8' }).trim()
@@ -26,7 +24,7 @@ const read = (file: string, args: string[]) => execFileSync(file, args, { encodi
 export const bunVersion = (bin: string) => read(bin, ['--version'])
 
 /**
- * Where a build leaves what it was built with, e.g. `bun 1.4.4-canary.1+72ab4f530`: next to the
+ * Where a build leaves what it was built with, e.g. `bun 1.5.0+9749a871a`: next to the
  * bundle rather than in it, so it doesn't add to what Lambda loads. infra/functions.ts deploys it
  * as the function's description.
  */
@@ -69,28 +67,23 @@ export const lambdaArch = (): LambdaArch => {
 const helpTexts = new Map<string, string>()
 
 /**
- * `bun build` accepts flags it doesn't know without a word, so `--aot` or `--trim` on a Bun that
- * lacks them quietly builds a plain executable. Its help lists them once they're in.
+ * `bun build` accepts flags it doesn't know without a word, so `--aot` or `--trim` on a Bun from
+ * before 1.5 quietly builds a plain executable. Its help lists them once they're in.
  */
 const supportsFlag = (bin: string, flag: string) => {
   let help = helpTexts.get(bin)
   if (help === undefined) {
-    // The AOT branch colors its help even when piped, so drop the ANSI codes before matching.
+    // Bun colors its help even when piped, so drop the ANSI codes before matching.
     help = stripVTControlCharacters(read(bin, ['build', '--help']))
     helpTexts.set(bin, help)
   }
   return new RegExp(`^\\s+${flag}\\s`, 'm').test(help)
 }
 
-/**
- * The flags beyond `--compile` each variant needs from `bun build`. `compile-canary` passes none,
- * but needs `--trim` all the same: it's how a canary that has them tells itself apart from a
- * release, without which that variant would be BunCompile under another name.
- */
+/** The flags beyond `--compile` each variant needs from `bun build`. */
 const NEEDED_FLAGS: Record<BunVariant, string[]> = {
   bun: [],
   compile: [],
-  'compile-canary': ['--trim'],
   'compile-trim': ['--trim'],
   aot: ['--aot'],
   'aot-trim': ['--aot', '--trim'],
@@ -108,10 +101,10 @@ export const unavailableReason = (variant: BunVariant, arch: LambdaArch) => {
       return `--aot can't cross-compile from ${toLambdaArch(process.arch)} to ${arch}`
     }
   }
-  const bin = bunAotBin()
+  const bin = bunBin()
   const missing = needed.filter((flag) => !supportsFlag(bin, flag))
   if (missing.length) {
-    return `${bin} (bun ${bunVersion(bin)}) has no ${missing.join(' or ')}; point BUN_AOT_BIN at a Bun canary`
+    return `${bin} (bun ${bunVersion(bin)}) has no ${missing.join(' or ')}; it needs Bun 1.5 or later`
   }
   return undefined
 }
@@ -213,7 +206,7 @@ export const buildBunBundle = ({
   mkdirSync(bundle, { recursive: true })
   const entry = path.resolve(ENTRY)
   const target = `--target=bun-linux-${arch === 'arm64' ? 'arm64' : 'x64'}`
-  const bin = variant === 'bun' || variant === 'compile' ? bunBin() : bunAotBin()
+  const bin = bunBin()
 
   switch (variant) {
     case 'bun': {
@@ -235,10 +228,9 @@ export const buildBunBundle = ({
       break
     }
     case 'compile':
-    case 'compile-canary':
     case 'compile-trim': {
       const trim = variant === 'compile-trim'
-      if (variant !== 'compile') assertAvailable(variant, arch)
+      assertAvailable(variant, arch)
       run(bin, [
         'build',
         entry,
@@ -262,7 +254,7 @@ export const buildBunBundle = ({
       break
     }
   }
-  // The release says which Bun only by its version; a canary also has the commit it was built from.
+  // The version and the commit it was built from.
   writeFileSync(versionFile(bundle), `bun ${read(bin, ['--revision'])}`)
   return bundle
 }
@@ -287,7 +279,7 @@ export const buildMicrovmServer = ({
   assertAvailable(variant, arch)
   rmSync(bundle, { recursive: true, force: true })
   mkdirSync(bundle, { recursive: true })
-  const bin = bunAotBin()
+  const bin = bunBin()
   run(bin, [
     ...aotBuildArgs(variant, path.resolve(MICROVM_ENTRY)),
     '--outfile',

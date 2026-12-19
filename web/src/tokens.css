@@ -27,7 +27,6 @@
      The headline Bun variant takes Bun's brand pink; the AOT one moves to magenta to stay apart from it. */
   --color-line-BunRuntime: oklch(78% 0.13 85);
   --color-line-BunCompile: oklch(78% 0.13 60);
-  --color-line-BunCompileCanary: oklch(74% 0.13 300);
   --color-line-BunCompileTrim: oklch(76% 0.13 35);
   --color-line-BunCompileAot: oklch(74% 0.14 325);
   --color-line-BunCompileAotTrim: #ff2e97;

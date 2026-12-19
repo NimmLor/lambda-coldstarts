@@ -42,8 +42,6 @@ type Variant = {
    * compiled ones `--target=bun-linux-<arch>` and the `--no-compile-autoload-*` flags.
    */
   build: string
-  /** Built by the Bun build that `--trim` and `--aot` need rather than a release. */
-  canary?: boolean
   /** On a Lambda runtime in preview: in the runs before `ga`, or in every run without one. */
   preview?: boolean
   /** The day its runtime reached general availability, e.g. `2026-11-20`. */
@@ -95,20 +93,11 @@ export const VARIANTS: Record<string, Variant> = {
     build: 'bun build --compile --format=esm --minify --bytecode',
     about: 'A single-file executable that is the bootstrap',
   },
-  BunCompileCanary: {
-    name: 'Bun executable, canary',
-    family: 'Bun',
-    group: 'Executable',
-    build: 'bun build --compile --format=esm --minify --bytecode',
-    canary: true,
-    about: 'The same executable built with canary Bun, to compare the trimmed and AOT ones against',
-  },
   BunCompileTrim: {
     name: 'Bun executable, trimmed',
     family: 'Bun',
     group: 'Executable',
     build: 'bun build --compile --trim --format=esm --minify --bytecode',
-    canary: true,
     about: 'The executable minus the parts of Bun the code doesn’t use',
   },
   BunCompileAot: {
@@ -116,7 +105,6 @@ export const VARIANTS: Record<string, Variant> = {
     family: 'Bun',
     group: 'AOT executable',
     build: 'bun build --compile --aot',
-    canary: true,
     about: 'Compiled ahead of time, started by a bootstrap that preloads the AOT shim',
   },
   BunCompileAotTrim: {
@@ -124,7 +112,6 @@ export const VARIANTS: Record<string, Variant> = {
     family: 'Bun',
     group: 'AOT executable',
     build: 'bun build --compile --aot --trim',
-    canary: true,
     about: 'The AOT executable minus the parts of Bun the code doesn’t use',
   },
   Llrt: {

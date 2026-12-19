@@ -28,11 +28,8 @@ jobs:
       - name: 🚚 Checkout
         uses: actions/checkout@v7.0.1
 
-      # bun lint is only in canary so far.
       - name: 🔧 Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: canary
 
       - name: 🔗 Install Dependencies
         run: bun ci
@@ -72,12 +69,9 @@ jobs:
       - name: 🔧 Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
-      # In an Amazon Linux 2023 container with the latest Bun canary; see infra/build-image.sh.
+      # In an Amazon Linux 2023 container with the Bun infra/build-image.sh pins.
       - name: 🐳 Build bundles
         run: bun run build --arch ${{ matrix.arch }}
-        env:
-          # Authenticates infra/build-image.sh's call to GitHub's API for the canary's digest.
-          GITHUB_TOKEN: ${{ github.token }}
 
       # Artifacts drop file modes, and every bootstrap must stay executable.
       - name: 📦 Pack bundles

@@ -23,10 +23,10 @@ Benchmarks Lambda cold starts across Bun, LLRT and Node. Layout, commands and en
   by `infra/cmr.ts`; give it `cmr` with the variant it repackages in `web/src/data.ts`. Its
   Dockerfile runs nothing on the target architecture: it copies files, and `RUN`s only in a
   `--platform=$BUILDPLATFORM` stage. So either architecture builds anywhere without QEMU.
-- A Bun flag a variant needs goes in `NEEDED_FLAGS` in `infra/build.ts`: released Bun accepts
-  unknown flags silently and would build a plain executable under the variant's name.
-- Compare `--trim` and `--aot` variants against `BunCompileCanary`, not `BunCompile`; the canary
-  build alone makes executables ~30% larger.
+- One Bun builds every Bun variant: the release `infra/build-image.sh` pins. No canary, and no
+  second Bun for some variants.
+- A Bun flag a variant needs goes in `NEEDED_FLAGS` in `infra/build.ts`: a Bun from before the flag
+  accepts it silently and would build a plain executable under the variant's name.
 
 ## Site
 

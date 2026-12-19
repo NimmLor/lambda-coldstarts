@@ -42,9 +42,6 @@ const buildImage = (arch: LambdaArch) => {
   }
   const container = `lambda-coldstarts-setup-${arch}-${process.pid}`
   try {
-    // GITHUB_TOKEN goes in ahead of the script, not as `-e`, which `docker commit` would keep in
-    // the image's config.
-    const token = process.env.GITHUB_TOKEN
     docker(
       [
         'run',
@@ -59,7 +56,7 @@ const buildImage = (arch: LambdaArch) => {
         'sh',
         '-s',
       ],
-      `${token ? `GITHUB_TOKEN=${JSON.stringify(token)}\n` : ''}${setup}`
+      setup
     )
     docker(['commit', container, image])
   } finally {
@@ -86,8 +83,6 @@ export const runInImage = (arch: LambdaArch, command: string[]) => {
     'HOME=/tmp',
     '-e',
     `LAMBDA_ARCH=${arch}`,
-    '-e',
-    'BUN_AOT_BIN=bun-aot',
     // Lambda's arm64 is Graviton2. QEMU otherwise emulates a CPU with every feature it knows, and
     // anything that tunes code to the CPU it builds on would tune it to that one.
     ...(arch === 'arm64' && hostArch !== 'arm64' ? ['-e', 'QEMU_CPU=neoverse-n1'] : []),

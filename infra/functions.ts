@@ -38,9 +38,6 @@ export type Variant =
 export const VARIANTS: Variant[] = [
   { id: 'BunRuntime', kind: 'bun', variant: 'bun' },
   { id: 'BunCompile', kind: 'bun', variant: 'compile' },
-  // BunCompile built by the Bun that builds the --trim and --aot variants, so comparing those with
-  // this one leaves out what that Bun itself changes.
-  { id: 'BunCompileCanary', kind: 'bun', variant: 'compile-canary' },
   { id: 'BunCompileTrim', kind: 'bun', variant: 'compile-trim' },
   { id: 'BunCompileAot', kind: 'bun', variant: 'aot' },
   { id: 'BunCompileAotTrim', kind: 'bun', variant: 'aot-trim' },
@@ -237,8 +234,8 @@ export const createFunctions = () => {
           bundle,
           handler: handlerOf(v),
           runtime: 'provided.al2023',
-          // What PerfMeasure records as the version, since the process can't tell: a canary Bun
-          // reports the release it precedes, and LLRT not which of its builds it is.
+          // What PerfMeasure records as the version, since the process can't tell: Bun reports
+          // its release but not the commit, and LLRT not which of its builds it is.
           description: version,
         })
       }
