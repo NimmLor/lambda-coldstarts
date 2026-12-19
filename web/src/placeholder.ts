@@ -21,10 +21,10 @@ const LLRT_BUILDS: Record<string, (arch: string) => string> = {
   LlrtCmr: (arch) => `lambda-${arch}-no-sdk`,
 }
 
-/** What it ran on, in production's form, which the board wraps as it will that: canary Bun's is longer. */
+/** What it ran on, in production's form, which the board wraps as it will that. */
 const version = (base: string, arch: string) => {
   const v = VARIANTS[base]!
-  if (v.family === 'Bun') return v.canary ? 'bun 1.4.4-canary.1+3f3a9ff87' : 'bun 1.4.5+a7733435c'
+  if (v.family === 'Bun') return 'bun 1.5.0+9749a871a'
   if (base === 'Node27Cmr') return 'node 27.0.0-alpha.0.1.1'
   if (v.family === 'Node') return `node ${base.match(/\d+/)![0]}.22.2`
   return `llrt-${LLRT_BUILDS[base]!(arch === 'x86_64' ? 'x64' : 'arm64')}@v0.10.0-beta`
@@ -40,7 +40,6 @@ const version = (base: string, arch: string) => {
 const TYPICAL: Record<string, number[]> = {
   BunRuntime: [162, 2.2, 41, 646, 109, 53, 79],
   BunCompile: [119, 2.3, 37, 666, 171, 53, 39],
-  BunCompileCanary: [131, 2.8, 37, 649, 104, 70, 38],
   BunCompileTrim: [129, 2.5, 37, 529, 116, 41, 40],
   BunCompileAot: [169, 1.3, 42, 535, 97, 34, 77],
   BunCompileAotTrim: [150, 1.2, 41, 401, 72, 15, 69],

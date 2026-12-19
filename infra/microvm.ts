@@ -118,7 +118,7 @@ const prepare = (v: MicrovmVariant, dir: string) => {
   return {
     containerImage: MINIMAL_IMAGE,
     codeBytes: statSync(app).size,
-    // What PerfMeasure records as the version: a canary Bun reports the release it precedes.
+    // What PerfMeasure records as the version: the Bun that built it, with its commit.
     version: readFileSync(versionFile(bundle), 'utf8'),
   }
 }

@@ -74,7 +74,7 @@ export type Sample = {
   workSize?: number
   /**
    * What it ran on: the function's description, which infra/functions.ts sets to what built it, e.g.
-   * `bun 1.4.4-canary.1+72ab4f530`, or else the handler's own `runtime`, e.g. `node 24.11.1`.
+   * `bun 1.5.0+9749a871a`, or else the handler's own `runtime`, e.g. `node 24.11.1`.
    * Missing from older runs.
    */
   version?: string

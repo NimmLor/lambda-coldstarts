@@ -188,7 +188,7 @@ export const Waiting = ({ height, children }: { height: number; children: ReactN
   </div>
 )
 
-/** A dashed outline for how a build was made or where it runs; amber for a runtime in preview. */
+/** A dashed outline for where a function runs; amber for a runtime in preview. */
 export const Badge = ({
   children,
   tone = 'outline',
@@ -207,10 +207,5 @@ export const Badge = ({
   </span>
 )
 
-/** A function's badges: built by canary Bun, or on a runtime in preview. */
-export const Badges = ({ f }: { f: Fn }) => (
-  <>
-    {f.canary && <Badge>canary Bun</Badge>}
-    {f.preview && <Badge tone="amber">preview</Badge>}
-  </>
-)
+/** A function's badges: on a runtime in preview. */
+export const Badges = ({ f }: { f: Fn }) => <>{f.preview && <Badge tone="amber">preview</Badge>}</>

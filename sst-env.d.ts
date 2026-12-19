@@ -131,56 +131,6 @@ declare module "sst" {
       "type": "sst.aws.Function"
       "url": string
     }
-    "BunCompileCanaryArm64M1024": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryArm64M128": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryArm64M1769": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryArm64M256": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryArm64M512": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryX64M1024": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryX64M128": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryX64M1769": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryX64M256": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
-    "BunCompileCanaryX64M512": {
-      "name": string
-      "type": "sst.aws.Function"
-      "url": string
-    }
     "BunCompileTrimArm64M1024": {
       "name": string
       "type": "sst.aws.Function"

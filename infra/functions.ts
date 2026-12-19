@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
+  aotShimBundle,
   type BunVariant,
   buildBunBundle,
   type LambdaArch,
   lambdaArchs,
+  needsAotShim,
   unavailableReason,
   versionFile,
 } from './build'
@@ -38,9 +40,6 @@ export type Variant =
 export const VARIANTS: Variant[] = [
   { id: 'BunRuntime', kind: 'bun', variant: 'bun' },
   { id: 'BunCompile', kind: 'bun', variant: 'compile' },
-  // BunCompile built by the Bun that builds the --trim and --aot variants, so comparing those with
-  // this one leaves out what that Bun itself changes.
-  { id: 'BunCompileCanary', kind: 'bun', variant: 'compile-canary' },
   { id: 'BunCompileTrim', kind: 'bun', variant: 'compile-trim' },
   { id: 'BunCompileAot', kind: 'bun', variant: 'aot' },
   { id: 'BunCompileAotTrim', kind: 'bun', variant: 'aot-trim' },
@@ -181,7 +180,7 @@ export const createFunctions = () => {
   for (const architecture of architectures) {
     for (const v of selected()) {
       if (v.kind === 'web' || v.kind === 'microvm') continue
-      // Built once, deployed at every memory size.
+      // Built once, deployed at every memory size; see `needsAotShim` for the one exception.
       const { bundle, reason } =
         v.kind === 'node' ? { bundle: undefined, reason: undefined } : bundleOf(v, architecture)
       const version =
@@ -232,13 +231,20 @@ export const createFunctions = () => {
           console.warn(`Skipping ${id}: ${reason}`)
           continue
         }
+        // An --aot executable starts behind the shim only at the sizes too small for it.
+        const shimmed = v.kind === 'bun' && needsAotShim(v.variant, memoryMb)
+        const sized = shimmed ? aotShimBundle(bundle) : bundle
+        if (!existsSync(path.join(sized, bundleMarker(v)))) {
+          console.warn(`Skipping ${id}: no ${sized}; bun run build builds it`)
+          continue
+        }
         functions[id] = new sst.aws.Function(id, {
           ...shared(id, architecture, memoryMb),
-          bundle,
+          bundle: sized,
           handler: handlerOf(v),
           runtime: 'provided.al2023',
-          // What PerfMeasure records as the version, since the process can't tell: a canary Bun
-          // reports the release it precedes, and LLRT not which of its builds it is.
+          // What PerfMeasure records as the version, since the process can't tell: Bun reports
+          // its release but not the commit, and LLRT not which of its builds it is.
           description: version,
         })
       }

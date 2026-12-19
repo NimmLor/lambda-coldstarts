@@ -7,6 +7,9 @@ Benchmarks Lambda cold starts across Bun, LLRT and Node. Layout, commands and en
 
 - Before committing, run what CI runs: `bun run typecheck`, `bun lint --max-warnings 0`,
   `bun fmt --check`, `bun test`. Type check with `bun check`, never `tsc`.
+- `typescript` is pinned to the exact version `bun check` matches, for editors:
+  `bun -p process.versions.typescript`. Bump it and `@types/bun` together with the Bun in
+  `infra/build-image.sh`.
 - Commit titles are plain imperative sentences (`Give the site a social preview image`), no
   Conventional Commit prefix.
 
@@ -23,10 +26,12 @@ Benchmarks Lambda cold starts across Bun, LLRT and Node. Layout, commands and en
   by `infra/cmr.ts`; give it `cmr` with the variant it repackages in `web/src/data.ts`. Its
   Dockerfile runs nothing on the target architecture: it copies files, and `RUN`s only in a
   `--platform=$BUILDPLATFORM` stage. So either architecture builds anywhere without QEMU.
-- A Bun flag a variant needs goes in `NEEDED_FLAGS` in `infra/build.ts`: released Bun accepts
-  unknown flags silently and would build a plain executable under the variant's name.
-- Compare `--trim` and `--aot` variants against `BunCompileCanary`, not `BunCompile`; the canary
-  build alone makes executables ~30% larger.
+- One Bun builds every Bun variant: the release `infra/build-image.sh` pins. No canary, and no
+  second Bun for some variants.
+- An `--aot` executable is its bundle's `bootstrap`. The AOT shim goes only where it's needed: a
+  second bundle, `<Variant>.shim`, for the memory sizes `needsAotShim` in `infra/build.ts` names.
+- A Bun flag a variant needs goes in `NEEDED_FLAGS` in `infra/build.ts`: a Bun from before the flag
+  accepts it silently and would build a plain executable under the variant's name.
 
 ## Site
 
