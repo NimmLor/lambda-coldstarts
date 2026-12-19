@@ -105,7 +105,8 @@ export const VARIANTS: Record<string, Variant> = {
     family: 'Bun',
     group: 'AOT executable',
     build: 'bun build --compile --aot',
-    about: 'Compiled ahead of time, started by a bootstrap that preloads the AOT shim',
+    about:
+      'Compiled ahead of time, and the bootstrap itself; at 128 and 256 MB a shell bootstrap preloads the AOT shim',
   },
   BunCompileAotTrim: {
     name: 'Bun AOT executable, trimmed',

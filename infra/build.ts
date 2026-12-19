@@ -4,7 +4,15 @@
  * both call it.
  */
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  linkSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import path from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 
@@ -151,18 +159,49 @@ export const linuxBunExecutable = (arch: LambdaArch, cacheDir: string) => {
 }
 
 /**
- * Lambda's seccomp filter fails the `mincore` probe the AOT loader runs before it maps compiled
- * code, and a 128 MB Lambda refuses the 256 MB table the AOT runtime maps at startup, so the AOT
- * variants start through a `bootstrap` that preloads aot-shim.c.
+ * The table the AOT runtime maps at startup, in MB. It maps it without MAP_NORESERVE and aborts
+ * when that fails, and Linux refuses any one mapping larger than the machine's RAM.
  */
-const addAotShim = (bundle: string) => {
+const AOT_TABLE_MB = 256
+
+/**
+ * Whether `variant` starts at `memoryMb` only with aot-shim.c preloaded: an `--aot` executable on
+ * a Lambda with no more memory than the table it maps. Every other function runs its executable
+ * as it is, without a shell and a preload ahead of it. 128 MB is known to need the shim; 256 MB
+ * gets it because the table is as large as all of its memory.
+ */
+export const needsAotShim = (variant: BunVariant, memoryMb: number) =>
+  (variant === 'aot' || variant === 'aot-trim') && memoryMb <= AOT_TABLE_MB
+
+/**
+ * Next to an `--aot` variant's `bundle`: the same executable behind the shim, for the sizes
+ * `needsAotShim` names.
+ */
+export const aotShimBundle = (bundle: string) => `${bundle}.shim`
+
+/**
+ * Builds `aotShimBundle(bundle)` from the `bootstrap` executable in `bundle`: the executable as
+ * `app`, aot-shim.c compiled, and a `bootstrap` that preloads the one into the other.
+ */
+const buildAotShimBundle = (bundle: string) => {
+  const shimBundle = aotShimBundle(bundle)
+  rmSync(shimBundle, { recursive: true, force: true })
+  mkdirSync(shimBundle, { recursive: true })
+  const executable = path.join(bundle, 'bootstrap')
+  const app = path.join(shimBundle, 'app')
+  try {
+    // The same file twice: a link keeps it from doubling what dist/ and CI's artifact hold.
+    linkSync(executable, app)
+  } catch {
+    copyFileSync(executable, app)
+  }
   try {
     run(process.env.CC || 'cc', [
       '-shared',
       '-fPIC',
       '-O2',
       '-o',
-      path.join(bundle, 'aot-shim.so'),
+      path.join(shimBundle, 'aot-shim.so'),
       path.resolve(AOT_SHIM_SOURCE),
     ])
   } catch (error) {
@@ -170,7 +209,8 @@ const addAotShim = (bundle: string) => {
       cause: error,
     })
   }
-  writeBootstrap(bundle, 'LD_PRELOAD="${0%/*}/aot-shim.so" exec "${0%/*}/app"')
+  writeBootstrap(shimBundle, 'LD_PRELOAD="${0%/*}/aot-shim.so" exec "${0%/*}/app"')
+  return shimBundle
 }
 
 // Lambda's /var/task has neither, so a compiled executable shouldn't look for them on every cold start.
@@ -188,7 +228,8 @@ export const aotBuildArgs = (variant: 'aot' | 'aot-trim', entry = path.resolve(E
 
 /**
  * Builds `variant` into `bundle` (emptied first) and returns it. Every variant's `bootstrap` takes
- * its paths from `$0` rather than `$LAMBDA_TASK_ROOT`, so it runs outside Lambda as well.
+ * its paths from `$0` rather than `$LAMBDA_TASK_ROOT`, so it runs outside Lambda as well. An
+ * `--aot` variant gets `aotShimBundle(bundle)` as well, for the memory sizes that need the shim.
  */
 export const buildBunBundle = ({
   variant,
@@ -249,8 +290,8 @@ export const buildBunBundle = ({
     case 'aot':
     case 'aot-trim': {
       assertAvailable(variant, arch)
-      run(bin, [...aotBuildArgs(variant, entry), '--outfile', path.join(bundle, 'app')])
-      addAotShim(bundle)
+      run(bin, [...aotBuildArgs(variant, entry), '--outfile', path.join(bundle, 'bootstrap')])
+      buildAotShimBundle(bundle)
       break
     }
   }
@@ -264,8 +305,8 @@ export const MICROVM_ENTRY = 'src/microvm.ts'
 
 /**
  * src/microvm.ts as a `variant` executable, `app` in `bundle` (emptied first), for a MicroVM image,
- * and returns `bundle`. A MicroVM is a whole VM with 512 MB at least: neither of the things
- * aot-shim.c works around happens in one, so the executable runs without it.
+ * and returns `bundle`. A MicroVM is a whole VM with 512 MB at least, more than the table
+ * aot-shim.c is there for, so the executable runs without it.
  */
 export const buildMicrovmServer = ({
   variant,

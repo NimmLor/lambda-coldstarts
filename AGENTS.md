@@ -25,6 +25,8 @@ Benchmarks Lambda cold starts across Bun, LLRT and Node. Layout, commands and en
   `--platform=$BUILDPLATFORM` stage. So either architecture builds anywhere without QEMU.
 - One Bun builds every Bun variant: the release `infra/build-image.sh` pins. No canary, and no
   second Bun for some variants.
+- An `--aot` executable is its bundle's `bootstrap`. The AOT shim goes only where it's needed: a
+  second bundle, `<Variant>.shim`, for the memory sizes `needsAotShim` in `infra/build.ts` names.
 - A Bun flag a variant needs goes in `NEEDED_FLAGS` in `infra/build.ts`: a Bun from before the flag
   accepts it silently and would build a plain executable under the variant's name.
 

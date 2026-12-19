@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
+  aotShimBundle,
   type BunVariant,
   buildBunBundle,
   type LambdaArch,
   lambdaArchs,
+  needsAotShim,
   unavailableReason,
   versionFile,
 } from './build'
@@ -178,7 +180,7 @@ export const createFunctions = () => {
   for (const architecture of architectures) {
     for (const v of selected()) {
       if (v.kind === 'web' || v.kind === 'microvm') continue
-      // Built once, deployed at every memory size.
+      // Built once, deployed at every memory size; see `needsAotShim` for the one exception.
       const { bundle, reason } =
         v.kind === 'node' ? { bundle: undefined, reason: undefined } : bundleOf(v, architecture)
       const version =
@@ -229,9 +231,16 @@ export const createFunctions = () => {
           console.warn(`Skipping ${id}: ${reason}`)
           continue
         }
+        // An --aot executable starts behind the shim only at the sizes too small for it.
+        const shimmed = v.kind === 'bun' && needsAotShim(v.variant, memoryMb)
+        const sized = shimmed ? aotShimBundle(bundle) : bundle
+        if (!existsSync(path.join(sized, bundleMarker(v)))) {
+          console.warn(`Skipping ${id}: no ${sized}; bun run build builds it`)
+          continue
+        }
         functions[id] = new sst.aws.Function(id, {
           ...shared(id, architecture, memoryMb),
-          bundle,
+          bundle: sized,
           handler: handlerOf(v),
           runtime: 'provided.al2023',
           // What PerfMeasure records as the version, since the process can't tell: Bun reports

@@ -29,7 +29,7 @@ public Function URL, on **x86_64 and arm64** at **128, 256, 512, 1024 and 1769 M
 | 🥟  | `BunRuntime`                   | `bun` executable + bundled `index.js`, started by a shell `bootstrap`                    |
 | 🥟  | `BunCompile`                   | `bun build --compile --minify --bytecode` executable as `bootstrap`                      |
 | 🥟  | `BunCompileTrim`               | `BunCompile` + `--trim`, which drops the parts of Bun the code doesn't use               |
-| 🥟  | `BunCompileAot`                | `--compile --aot`, behind a `bootstrap` that preloads the [AOT shim](#-the-aot-shim)     |
+| 🥟  | `BunCompileAot`                | `--compile --aot` executable as `bootstrap`; ≤ 256 MB get the [AOT shim](#-the-aot-shim) |
 | 🥟  | `BunCompileAotTrim`            | `--aot --trim`                                                                           |
 | 🪶  | `Llrt`                         | [LLRT](https://github.com/awslabs/llrt)'s no-sdk Lambda build + bundled `index.mjs`      |
 | 🪶  | `LlrtBytecode`                 | the bundle as `llrt compile` bytecode, run by LLRT's CLI build                           |
@@ -96,20 +96,26 @@ is what the `--trim` and `--aot` ones compare against.
 
 ### 🩹 The AOT shim
 
-[`infra/aot-shim.c`](infra/aot-shim.c) is `LD_PRELOAD`ed by the AOT `bootstrap` and works around
-two things Lambda breaks. Both fixes belong upstream.
+An `--aot` executable is its function's `bootstrap`, like the other compiled ones. Only at **128
+and 256 MB** does it start through a shell `bootstrap` that `LD_PRELOAD`s
+[`infra/aot-shim.c`](infra/aot-shim.c), from a second bundle, `dist/<arch>/<Variant>.shim`. The
+fix belongs upstream.
 
 <details>
 <summary>Why it's needed</summary>
 
-1. **`mincore` → `EPERM`.** AOT executables check that page 0 is unmapped by calling `mincore()` and
-   expecting `ENOMEM`. Lambda's seccomp filter returns `EPERM`, so the loader exits during init. The
-   shim rewrites `EPERM` to `ENOMEM` below `mmap_min_addr`.
-2. **A 256 MB `mmap` at 128 MB.** The AOT runtime maps a 256 MB table without `MAP_NORESERVE` and
-   calls `abort()` when that fails, which it does in a 128 MB microVM. The shim adds
-   `MAP_NORESERVE` to private, writable, anonymous mappings of 128 MB or more.
+**A 256 MB `mmap` in less RAM than that.** The AOT runtime maps a 256 MB table without
+`MAP_NORESERVE` and calls `abort()` when that fails. Linux refuses any one mapping larger than the
+machine's RAM, so it fails in a 128 MB microVM. The shim adds `MAP_NORESERVE` to private, writable,
+anonymous mappings of 128 MB or more. 256 MB gets the shim too, as the table is as large as all of
+its memory; from 512 MB up the mapping fits, and the executable runs as it is, without a shell and
+a preload ahead of it. `needsAotShim` in [`infra/build.ts`](infra/build.ts) decides.
 
-It only needs glibc 2.2.5 symbols, so it loads on Lambda's glibc 2.34.
+The shim only needs glibc 2.2.5 symbols, so it loads on Lambda's glibc 2.34.
+
+It used to work around a second thing: Lambda's seccomp filter fails `mincore()` with `EPERM`,
+which the canary's AOT loader called to check that page 0 is unmapped. Bun 1.5's loader reads
+`/proc/sys/vm/mmap_min_addr` instead and never calls it.
 
 </details>
 
@@ -210,7 +216,7 @@ snapshot. [`infra/microvm.ts`](infra/microvm.ts) builds `Node24MicroVm` from
 - 🥟 **A Bun server too:** a `microvm` variant with `bun: 'aot-trim'` runs src/microvm.ts as an
   `--aot --trim` executable, which `bun run build` builds into `dist/arm64`, on Lambda's minimal
   `al2023-minimal` container. It needs no [AOT shim](#-the-aot-shim): a MicroVM is a whole VM with
-  512 MB at least, so neither `mincore` nor the 256 MB map fails. `BunCompileAotTrimMicroVm` did
+  512 MB at least, so the 256 MB map doesn't fail. `BunCompileAotTrimMicroVm` did
   until November 2026, at 2 GB: it answered as fast as Node.js, as both resume a snapshot of a
   server that's already up, in less than half the memory.
 - 🧮 **One size at a time**, beside the functions, under the account's 8 GB of MicroVMs at once

@@ -1,16 +1,22 @@
 /**
  * Builds every Bun and LLRT variant into ./dist/<arch>/<Variant> and, on Linux, runs each `bootstrap` against a
- * fake Lambda Runtime API: a quick check that a bundle starts and answers before deploying it. The
- * customer-managed runtime variants build their runtime image's context and their code, and the
- * ones whose runtime runs here get the same check. On arm64, it builds the MicroVMs' Bun servers
- * too, and asks each for a report over HTTP.
+ * fake Lambda Runtime API: a quick check that a bundle starts and answers before deploying it, an
+ * --aot variant's with and without its shim. The customer-managed runtime variants build their
+ * runtime image's context and their code, and the ones whose runtime runs here get the same check.
+ * On arm64, it builds the MicroVMs' Bun servers too, and asks each for a report over HTTP.
  *
  *   bun scripts/build-local.ts [BunCompile ...]
  */
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { serve } from 'bun'
-import { buildMicrovmServer, lambdaArch, toLambdaArch, unavailableReason } from '../infra/build'
+import {
+  aotShimBundle,
+  buildMicrovmServer,
+  lambdaArch,
+  toLambdaArch,
+  unavailableReason,
+} from '../infra/build'
 import { runsLocally } from '../infra/cmr-build'
 import { buildBundle, handlerOf, unavailable, VARIANTS } from '../infra/functions'
 
@@ -186,6 +192,27 @@ for (const v of VARIANTS) {
     )
   }
   rows.push(row)
+  // An --aot variant's second bundle, which the smallest sizes deploy: the same check, through
+  // its shell bootstrap and with the shim preloaded.
+  const shimBundle = aotShimBundle(bundle)
+  if (await Bun.file(path.join(shimBundle, 'bootstrap')).exists()) {
+    const shimRow: Record<string, unknown> = {
+      variant: `${v.id}, with shim`,
+      bundleMb: Math.round(((await dirSize(shimBundle)) / 1024 / 1024) * 10) / 10,
+    }
+    if (canRun) {
+      Object.assign(
+        shimRow,
+        await smokeTest({
+          bootstrap: path.join(shimBundle, 'bootstrap'),
+          taskRoot: shimBundle,
+          handler: handlerOf(v),
+          variant: v.id,
+        })
+      )
+    }
+    rows.push(shimRow)
+  }
 }
 
 /** Starts a MicroVM's server and asks it for a report, as the MicroVM's first request would. */
