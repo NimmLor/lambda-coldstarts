@@ -7,6 +7,9 @@ Benchmarks Lambda cold starts across Bun, LLRT and Node. Layout, commands and en
 
 - Before committing, run what CI runs: `bun run typecheck`, `bun lint --max-warnings 0`,
   `bun fmt --check`, `bun test`. Type check with `bun check`, never `tsc`.
+- `typescript` is pinned to the exact version `bun check` matches, for editors:
+  `bun -p process.versions.typescript`. Bump it and `@types/bun` together with the Bun in
+  `infra/build-image.sh`.
 - Commit titles are plain imperative sentences (`Give the site a social preview image`), no
   Conventional Commit prefix.
 

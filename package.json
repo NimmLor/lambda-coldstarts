@@ -37,8 +37,8 @@
     "@aws-sdk/lib-storage": "^3.1158.0",
     "@smithy/signature-v4": "^5.7.5",
     "@types/aws-lambda": "^8.10.164",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.5",
-    "typescript": "^5.9.3"
+    "typescript": "7.1.2"
   }
 }
